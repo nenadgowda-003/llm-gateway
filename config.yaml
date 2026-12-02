@@ -1,0 +1,37 @@
+# Model groups clients call by name. Each group can fall back to the next,
+# so a provider outage or rate limit never reaches the caller.
+model_list:
+  - model_name: smart                     # best quality
+    litellm_params:
+      model: os.environ/GEMINI_MODEL       # e.g. gemini/<model>
+      api_key: os.environ/GEMINI_API_KEY
+      reasoning_effort: low                # thinking model: ~2 s instead of ~20 s for short answers
+      timeout: 20                          # give up and fall back after 20 s (e.g. provider overloaded)
+
+  - model_name: fast                      # lowest latency
+    litellm_params:
+      model: os.environ/GROQ_MODEL         # e.g. groq/<model>
+      api_key: os.environ/GROQ_API_KEY
+
+  - model_name: local                     # runs on this machine, no API key, last resort
+    litellm_params:
+      model: ollama_chat/qwen2.5:1.5b
+      api_base: http://ollama:11434
+    model_info:
+      input_cost_per_token: 0
+      output_cost_per_token: 0
+
+router_settings:
+  fallbacks:
+    - smart: [fast, local]
+    - fast: [local]
+  num_retries: 2
+  request_timeout: 60
+  allowed_fails: 2      # failures before a deployment is cooled down
+  cooldown_time: 30     # seconds a failing deployment is skipped
+
+litellm_settings:
+  drop_params: true     # ignore provider-specific params a model doesn't support
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
